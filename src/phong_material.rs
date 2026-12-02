@@ -1,33 +1,16 @@
 use std::fs;
 
-use bevy::asset::embedded_asset;
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, ShaderType};
-use bevy::shader::ShaderRef;
-
-use crate::light::{LightUniform, SceneLight};
-
-const PHONG_SHADER: &str = "embedded://bevy_lab06_meshes/shaders/phong.wgsl";
-
-pub struct PhongMaterialPlugin;
-
-impl Plugin for PhongMaterialPlugin {
-    fn build(&self, app: &mut App) {
-        embedded_asset!(app, "shaders/phong.wgsl");
-        app.add_plugins(MaterialPlugin::<PhongShaderMaterial>::default());
-    }
-}
 
 /// Параметры материала в терминах модели освещения Фонга.
 ///
 /// Каждый цвет задаётся четвёркой (r, g, b, a) в диапазоне [0.0, 1.0].
-#[derive(Debug, Clone, PartialEq, ShaderType)]
+/// Материал не используется движком напрямую: метод
+/// `to_standard_material` переводит его в стандартный материал Bevy.
+#[derive(Debug, Clone, PartialEq)]
 pub struct PhongMaterial {
     /// Диффузная отражающая способность (основной цвет объекта), Md.
     pub diffuse: Vec4,
-
-    /// Фоновая отражающая способность, Ma.
-    pub ambient: Vec4,
 
     /// Зеркальная отражающая способность (сила блика), Ms.
     pub specular: Vec4,
@@ -43,7 +26,6 @@ impl Default for PhongMaterial {
     fn default() -> Self {
         Self {
             diffuse: Vec4::new(0.8, 0.8, 0.8, 1.0),
-            ambient: Vec4::new(0.2, 0.2, 0.2, 1.0),
             specular: Vec4::new(0.0, 0.0, 0.0, 1.0),
             emission: Vec4::new(0.0, 0.0, 0.0, 1.0),
             shininess: 0.0,
@@ -75,7 +57,6 @@ impl PhongMaterial {
 
             match (key, values.as_slice()) {
                 ("diffuse", &[r, g, b, a]) => material.diffuse = Vec4::new(r, g, b, a),
-                ("ambient", &[r, g, b, a]) => material.ambient = Vec4::new(r, g, b, a),
                 ("specular", &[r, g, b, a]) => material.specular = Vec4::new(r, g, b, a),
                 ("emission", &[r, g, b, a]) => material.emission = Vec4::new(r, g, b, a),
                 ("shininess", &[p]) => material.shininess = p,
@@ -86,28 +67,74 @@ impl PhongMaterial {
         Ok(material)
     }
 
-    pub fn to_shader_material(&self, light: &SceneLight) -> PhongShaderMaterial {
-        PhongShaderMaterial {
-            material: self.clone(),
-            light: light.uniform(),
+    pub fn to_standard_material(&self) -> StandardMaterial {
+        let d = self.diffuse;
+        let e = self.emission;
+
+        // Сила блика — наибольшая из компонент зеркальной составляющей.
+        let specular_strength = self.specular.x.max(self.specular.y).max(self.specular.z);
+
+        StandardMaterial {
+            base_color: Color::srgba(d.x, d.y, d.z, d.w),
+            emissive: LinearRgba::rgb(e.x, e.y, e.z),
+            reflectance: specular_strength.clamp(0.0, 1.0),
+            perceptual_roughness: shininess_to_roughness(self.shininess),
+            metallic: 0.0,
+            ..default()
         }
     }
 }
 
-/// AsBindGroup передаёт поля в шейдер: binding 0 — параметры материала,
-/// binding 1 — параметры источника. Источник общий для всей сцены, его
-/// копию во всех материалах обновляет система apply_light.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-pub struct PhongShaderMaterial {
-    #[uniform(0)]
-    pub material: PhongMaterial,
-
-    #[uniform(1)]
-    pub light: LightUniform,
+/// Перевод степени отполированности p в шероховатость по соответствию
+/// между моделью Блинна–Фонга и PBR: чем больше p, тем глаже поверхность.
+fn shininess_to_roughness(shininess: f32) -> f32 {
+    let alpha = (2.0 / (shininess.max(0.0) + 2.0)).sqrt();
+    alpha.sqrt().clamp(0.089, 1.0)
 }
 
-impl Material for PhongShaderMaterial {
-    fn fragment_shader() -> ShaderRef {
-        PHONG_SHADER.into()
+/// Самосвечение всех материалов: исходные цвета хранятся, чтобы его
+/// можно было выключить и снова включить.
+#[derive(Resource)]
+pub struct Emission {
+    enabled: bool,
+    colors: Vec<(Handle<StandardMaterial>, LinearRgba)>,
+}
+
+impl Default for Emission {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            colors: Vec::new(),
+        }
+    }
+}
+
+impl Emission {
+    pub fn register(&mut self, material: Handle<StandardMaterial>, color: LinearRgba) {
+        self.colors.push((material, color));
+    }
+
+    pub fn toggle(&mut self) {
+        self.enabled = !self.enabled;
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+}
+
+pub fn apply_emission(emission: Res<Emission>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    if !emission.is_changed() {
+        return;
+    }
+
+    for (handle, color) in &emission.colors {
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.emissive = if emission.enabled {
+                *color
+            } else {
+                LinearRgba::BLACK
+            };
+        }
     }
 }

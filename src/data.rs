@@ -4,7 +4,6 @@
 use bevy::prelude::*;
 
 use crate::light::SceneLight;
-use crate::phong_material::PhongShaderMaterial;
 
 pub const MAP_SIZE: usize = 21;
 pub const MAP_CENTER: i32 = 10;
@@ -66,7 +65,7 @@ pub fn object_type(kind: u8) -> Option<(usize, usize)> {
 #[derive(Resource, Default)]
 pub struct SceneAssets {
     pub meshes: Vec<Handle<Mesh>>,
-    pub materials: Vec<Handle<PhongShaderMaterial>>,
+    pub materials: Vec<Handle<StandardMaterial>>,
 }
 
 #[derive(Resource)]
@@ -101,9 +100,9 @@ pub fn initial_camera_position() -> Vec3 {
 }
 
 pub fn initial_light() -> SceneLight {
-    let mut light = SceneLight::new(Vec3::new(8.0, 20.0, 12.0));
-    light.set_ambient(Vec4::new(0.3, 0.3, 0.3, 1.0));
-    light.set_diffuse(Vec4::new(1.0, 1.0, 1.0, 1.0));
-    light.set_specular(Vec4::new(1.0, 1.0, 1.0, 1.0));
+    let mut light = SceneLight::new(Vec3::new(8.0, 10.0, 6.0));
+    light.set_color(Color::WHITE);
+    light.set_intensity(6_000_000.0);
+    light.set_ambient(Color::WHITE, 80.0);
     light
 }

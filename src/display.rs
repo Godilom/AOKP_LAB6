@@ -1,13 +1,16 @@
-//! Вывод FPS и включённых составляющих освещённости в заголовок окна.
+//! Вывод FPS в заголовок окна. Кадры считает встроенный плагин Bevy
+//! FrameTimeDiagnosticsPlugin, система только читает его значение.
 
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
 
-use crate::light::{LightComponent, SceneLight};
+use crate::light::SceneLight;
+use crate::phong_material::Emission;
 
 pub fn update_window_title(
     diagnostics: Res<DiagnosticsStore>,
     light: Res<SceneLight>,
+    emission: Res<Emission>,
     mut windows: Query<&mut Window>,
     mut last_title: Local<String>,
 ) {
@@ -18,20 +21,11 @@ pub fn update_window_title(
         return;
     };
     let fps = fps.round().max(0.0) as u32;
-
-    let flag = |component, name| {
-        if light.is_enabled(component) {
-            name
-        } else {
-            "-"
-        }
-    };
+    let on_off = |enabled: bool| if enabled { "вкл" } else { "выкл" };
     let title = format!(
-        "Lab06 [{fps} FPS] [{} {} {} {}]",
-        flag(LightComponent::Ambient, "A"),
-        flag(LightComponent::Diffuse, "D"),
-        flag(LightComponent::Specular, "S"),
-        flag(LightComponent::Emission, "E"),
+        "Lab06 [{fps} FPS] [1 фон: {}] [2 свечение: {}]",
+        on_off(light.is_ambient_enabled()),
+        on_off(emission.is_enabled()),
     );
 
     if title != *last_title {

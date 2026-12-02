@@ -8,7 +8,6 @@ mod mesh;
 mod phong_material;
 mod simulation;
 
-use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::prelude::*;
 
@@ -20,9 +19,9 @@ use data::{
 use display::update_window_title;
 use game_object::{GameObject, spawn_game_object, sync_game_objects};
 use graphic_object::{GraphicObject, spawn_graphic_object};
-use light::{SceneLight, apply_light, spawn_scene_light, toggle_light_components};
+use light::{SceneLight, apply_light, spawn_scene_light, toggle_ambient_emission};
 use mesh::ObjMesh;
-use phong_material::{PhongMaterial, PhongMaterialPlugin, PhongShaderMaterial};
+use phong_material::{Emission, PhongMaterial, apply_emission};
 use simulation::{apply_camera_transform, simulate_camera};
 
 fn main() {
@@ -35,7 +34,6 @@ fn main() {
             }),
             ..default()
         }))
-        .add_plugins(PhongMaterialPlugin)
         // Встроенный плагин подсчёта FPS (из ЛР №4).
         .add_plugins(FrameTimeDiagnosticsPlugin::default())
         // Чёрный фон сцены.
@@ -44,6 +42,7 @@ fn main() {
         .insert_resource(CameraRig::new(initial_camera_position()))
         // Ресурс источника света.
         .insert_resource(initial_light())
+        .init_resource::<Emission>()
         .init_resource::<SceneAssets>()
         .init_resource::<MapObjects>()
         // Создание сцены при старте приложения.
@@ -54,8 +53,9 @@ fn main() {
             (
                 simulate_camera,
                 apply_camera_transform,
-                toggle_light_components,
+                toggle_ambient_emission,
                 apply_light,
+                apply_emission,
                 sync_game_objects,
                 update_window_title,
             )
@@ -68,8 +68,8 @@ fn main() {
 fn setup_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<PhongShaderMaterial>>,
-    mut marker_materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut emission: ResMut<Emission>,
     mut scene_assets: ResMut<SceneAssets>,
     mut map_objects: ResMut<MapObjects>,
     camera_rig: Res<CameraRig>,
@@ -94,7 +94,11 @@ fn setup_scene(
                 eprintln!("Ошибка загрузки материала: {error}");
                 PhongMaterial::default()
             });
-            materials.add(phong.to_shader_material(&light))
+            let material = phong.to_standard_material();
+            let emissive = material.emissive;
+            let handle = materials.add(material);
+            emission.register(handle.clone(), emissive);
+            handle
         })
         .collect();
 
@@ -133,13 +137,9 @@ fn setup_scene(
         }
     }
 
-    spawn_scene_light(&mut commands, &mut meshes, &mut marker_materials, &light);
+    spawn_scene_light(&mut commands, &light);
 
-    commands.spawn((
-        Camera3d::default(),
-        Tonemapping::None,
-        camera_rig.transform(),
-    ));
+    commands.spawn((Camera3d::default(), camera_rig.transform()));
 
     println!(
         "[setup_scene] Создано игровых объектов: {}, источник света в {:?}.",
