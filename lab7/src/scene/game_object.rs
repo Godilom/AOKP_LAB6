@@ -11,6 +11,22 @@ use crate::logic::Direction;
 #[derive(Component)]
 pub struct Player;
 
+/// Событие «начать перемещение» для конкретной сущности.
+#[derive(EntityEvent, Debug, Clone, Copy)]
+pub struct StartMove {
+    /// Сущность, которая должна начать перемещение.
+    pub entity: Entity,
+    pub direction: Direction,
+    /// Скорость, клеток в секунду.
+    pub speed: f32,
+}
+
+/// Событие «объект закончил перемещение и стоит в новой клетке».
+#[derive(EntityEvent, Debug, Clone, Copy)]
+pub struct MoveFinished {
+    pub entity: Entity,
+}
+
 /// Перевод логических координат клетки в графические координаты сцены.
 #[derive(Debug, Clone, Copy)]
 pub struct BoardLayout {
@@ -67,6 +83,10 @@ impl GameObject {
         object
     }
 
+    pub fn position(&self) -> IVec2 {
+        self.position
+    }
+
     pub fn graphic_object(&self) -> &GraphicObject {
         &self.graphic_object
     }
@@ -112,13 +132,28 @@ impl GameObject {
     }
 }
 
-/// Каждый кадр продвигает движущиеся объекты.
-pub fn animate_game_objects(time: Res<Time>, mut query: Query<&mut GameObject>) {
+/// Обсервер события `StartMove`: запускает перемещение у целевой сущности.
+pub fn on_start_move(event: On<StartMove>, mut objects: Query<&mut GameObject>) {
+    if let Ok(mut object) = objects.get_mut(event.entity) {
+        object.start_move(event.direction, event.speed);
+    }
+}
+
+/// Каждый кадр продвигает движущиеся объекты; у остановившихся
+/// триггерит событие `MoveFinished`.
+pub fn animate_game_objects(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut query: Query<(Entity, &mut GameObject)>,
+) {
     let seconds = time.delta_secs();
-    for mut object in &mut query {
+    for (entity, mut object) in &mut query {
         // Проверка через чтение не помечает компонент изменённым.
         if object.is_moving() {
             object.simulate(seconds);
+            if !object.is_moving() {
+                commands.trigger(MoveFinished { entity });
+            }
         }
     }
 }

@@ -2,7 +2,7 @@
 
 cargo fmt --check                     — без замечаний
 cargo clippy --locked -- -D warnings  — 0 предупреждений
-cargo test --locked                   — 12 passed; 0 failed
+cargo test --locked                   — 13 passed; 0 failed (в т. ч. тест цепочки триггер → обсервер)
 
 Консоль при запуске:
   Загружен assets/meshes/ChamferBox.obj: координат 390, нормалей 386, текстурных координат 81, полигонов 384, вершин 2304
@@ -20,3 +20,9 @@ cargo test --locked                   — 12 passed; 0 failed
   S удержание 1.7 с   → ходы 8–10, игрок плавно идёт до (3,19)
   Заголовок: "Lab07 [22 FPS] [ходов: 10]"
   Стрелки вращают камеру.
+
+Триггеры и обсерверы (повторный запуск):
+  [observer] Игрок появился в клетке [1, 19]          — On<Add, Player>
+  Ход 3: Up [3, 19] -> [3, 18], толкает объект         — On<MoveRequest> → StartMove ×2
+  [observer] Игрок в клетке [3, 18]                    — On<MoveFinished> на сущности игрока
+  Заголовок: "Lab07 [26 FPS] [ходов: 5]"

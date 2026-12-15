@@ -1,10 +1,11 @@
 //! Управление: загрузка уровня, команды игрока и применение правил.
+//! Команда игрока — событие, правила применяет обсервер.
 
 use bevy::prelude::*;
 
 use crate::config::{LEVEL_PATH, PLAYER_SPEED, PUSH_SPEED};
 use crate::logic::{Direction, Level, apply_move, plan_move};
-use crate::scene::{CellEntities, GameObject, Player};
+use crate::scene::{CellEntities, GameObject, Player, StartMove};
 use crate::schedule::GameSet;
 
 /// Текущий уровень — состояние игры.
@@ -14,11 +15,11 @@ use crate::schedule::GameSet;
 #[derive(Resource)]
 pub struct CurrentLevel(pub Level);
 
-/// Команда игрока «сделать ход в направлении».
+/// Событие «игрок хочет сделать ход в направлении».
 ///
-/// Сообщение отделяет источник команды от её исполнения: систему чтения
-/// клавиатуры можно заменить (геймпад, запись демо, тест), не трогая логику.
-#[derive(Message, Debug, Clone, Copy)]
+/// Система чтения клавиатуры его триггерит, обсервер `apply_game_rules`
+/// его обрабатывает: источник команды можно заменить, не трогая логику.
+#[derive(Event, Debug, Clone, Copy)]
 pub struct MoveRequest(pub Direction);
 
 pub struct GamePlugin;
@@ -30,9 +31,8 @@ impl Plugin for GamePlugin {
             .unwrap_or_else(|error| panic!("Ошибка загрузки уровня: {error}"));
 
         app.insert_resource(CurrentLevel(level))
-            .add_message::<MoveRequest>()
             .add_systems(Update, read_player_input.in_set(GameSet::Input))
-            .add_systems(Update, apply_game_rules.in_set(GameSet::Logic));
+            .add_observer(apply_game_rules);
     }
 }
 
@@ -48,28 +48,27 @@ fn pressed_direction(keyboard: &ButtonInput<KeyCode>) -> Option<Direction> {
     .map(|(_, direction)| direction)
 }
 
-fn read_player_input(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mut requests: MessageWriter<MoveRequest>,
-) {
+/// Триггер: при нажатой клавише запускает событие `MoveRequest`.
+fn read_player_input(keyboard: Res<ButtonInput<KeyCode>>, mut commands: Commands) {
     if let Some(direction) = pressed_direction(&keyboard) {
-        requests.write(MoveRequest(direction));
+        commands.trigger(MoveRequest(direction));
     }
 }
 
-fn apply_game_rules(
-    mut requests: MessageReader<MoveRequest>,
+/// Обсервер события `MoveRequest`: проверяет ход по правилам, применяет его
+/// к модели и триггерит `StartMove` для игрока и сдвинутого объекта.
+pub(crate) fn apply_game_rules(
+    request: On<MoveRequest>,
+    mut commands: Commands,
     mut level: ResMut<CurrentLevel>,
     mut cell_entities: ResMut<CellEntities>,
-    mut player: Single<&mut GameObject, With<Player>>,
-    mut objects: Query<&mut GameObject, Without<Player>>,
+    player: Single<(Entity, &GameObject), With<Player>>,
 ) {
-    // Читаем все команды кадра (иначе они останутся непрочитанными),
-    // исполняем последнюю.
-    let Some(MoveRequest(direction)) = requests.read().last().copied() else {
-        return;
-    };
-    if player.is_moving() {
+    let MoveRequest(direction) = *request;
+    let (player, player_object) = *player;
+
+    // Пока игрок движется, новые команды не выполняются.
+    if player_object.is_moving() {
         return;
     }
     let Some(step) = plan_move(&level.0, direction) else {
@@ -79,28 +78,33 @@ fn apply_game_rules(
 
     let speed = match step.pushed {
         Some(from) => {
-            let to = from + direction.offset();
-            if let Some(entity) = cell_entities.relocate(from, to)
-                && let Ok(mut object) = objects.get_mut(entity)
-            {
-                object.start_move(direction, PUSH_SPEED);
+            if let Some(object) = cell_entities.relocate(from, from + direction.offset()) {
+                commands.trigger(StartMove {
+                    entity: object,
+                    direction,
+                    speed: PUSH_SPEED,
+                });
             }
             PUSH_SPEED
         }
         None => PLAYER_SPEED,
     };
-    player.start_move(direction, speed);
+    commands.trigger(StartMove {
+        entity: player,
+        direction,
+        speed,
+    });
 
+    let push_note = if step.pushed.is_some() {
+        ", толкает объект"
+    } else {
+        ""
+    };
     println!(
-        "Ход {}: {:?} {} -> {}{}",
+        "Ход {}: {:?} {} -> {}{push_note}",
         level.0.moves(),
         step.direction,
         step.from,
-        step.to,
-        if step.pushed.is_some() {
-            ", толкает объект"
-        } else {
-            ""
-        }
+        step.to
     );
 }

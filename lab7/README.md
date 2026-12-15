@@ -4,6 +4,7 @@
 жёлтые кубы, если за ними свободно; серые кубы и внешние стены сдвинуть нельзя.
 Перемещение плавное, пока игрок едет — новые команды не принимаются.
 Количество ходов выводится в заголовок окна.
+Команды игрока и запуск движения передаются через триггеры и обсерверы Bevy.
 
 ![Начало](screenshots/lab07_start.png)
 
@@ -46,20 +47,21 @@ cargo test --locked
 |---|---|---|
 | `main.rs` | Точка входа: подключение плагинов | 35 |
 | `config.rs` | Пути к файлам, скорости, камера, свет | 37 |
-| `schedule.rs` | Этапы кадра `GameSet` и их порядок | 34 |
-| `game.rs` | `CurrentLevel`, сообщение `MoveRequest`, чтение клавиш, `apply_game_rules` | 106 |
+| `schedule.rs` | Этапы кадра `GameSet` и их порядок | 28 |
+| `game.rs` | `CurrentLevel`, событие `MoveRequest` (триггер), обсервер `apply_game_rules` | 110 |
 | `camera.rs` | Направленная камера из ЛР №4 и её плагин | 190 |
 | `hud.rs` | FPS и количество ходов в заголовке окна | 38 |
 | `logic/mod.rs` | Открытые элементы модели | 8 |
 | `logic/level.rs` | Уровень, разбор файла; тесты | 228 |
 | `logic/rules.rs` | `plan_move`, `apply_move`; тесты | 119 |
-| `scene/mod.rs` | Плагин сцены, создание сцены, `CellEntities` | 110 |
+| `scene/mod.rs` | Плагин сцены, создание сцены, `CellEntities`, обсерверы игрока; тест обсерверов | 181 |
 | `scene/factory.rs` | `GameObjectType` и фабрика; тесты JSON | 183 |
-| `scene/game_object.rs` | Игровой объект, перемещение, `BoardLayout`, `Player`; тест | 155 |
+| `scene/game_object.rs` | Игровой объект, перемещение, события `StartMove`/`MoveFinished`, `BoardLayout`, `Player`; тест | 190 |
 | `scene/graphic_object.rs` | Графический объект из ЛР №6 | 49 |
 | `scene/light.rs` | Источник света из ЛР №5 | 81 |
 | `scene/material.rs` | Материал из txt (ЛР №5) | 96 |
 | `scene/mesh.rs` | Загрузка obj (ЛР №6) | 199 |
-| **Итого** | | **1668** |
+| **Итого** | | **1772** |
 
 Подробный разбор и вопросы для защиты — [`docs/razbor_lab07.md`](docs/razbor_lab07.md).
+Как работает программа на Bevy, триггеры и обсерверы — [`docs/kak_rabotaet_bevy.md`](docs/kak_rabotaet_bevy.md).
