@@ -112,6 +112,51 @@ pub fn load_texture(path: &str, sampler: ImageSamplerDescriptor) -> Result<Image
     let (levels, mipmaps) = build_mipmaps(width, height, &base);
     println!("Загружена текстура {path}: {width}×{height}, уровней мип-карт: {levels}");
 
+    Ok(create_image(width, height, base, &mipmaps, levels, sampler))
+}
+
+/// Цвета уровней мип-карт (sRGB) для наглядной текстуры: 0 — красный,
+/// 1 — оранжевый, 2 — жёлтый, 3 — зелёный, 4 — голубой, 5 — синий,
+/// 6 — фиолетовый, 7 — малиновый, 8 и дальше — белый.
+const LEVEL_COLORS: [[u8; 4]; 9] = [
+    [230, 40, 40, 255],
+    [240, 140, 20, 255],
+    [240, 220, 40, 255],
+    [60, 190, 60, 255],
+    [40, 200, 210, 255],
+    [50, 90, 230, 255],
+    [160, 60, 220, 255],
+    [230, 60, 170, 255],
+    [240, 240, 240, 255],
+];
+
+/// Наглядная текстура `size` × `size`: каждый мип-уровень залит своим
+/// цветом. На экране видно, какой уровень выбирает видеокарта: без
+/// мип-карт всё красное (уровень 0), с мип-картами цвет меняется
+/// с расстоянием полосами (Nearest) или плавно (Linear между уровнями).
+pub fn mip_levels_texture(size: u32, sampler: ImageSamplerDescriptor) -> Result<Image, String> {
+    check_size(size, size)?;
+    let level_texels = |level: u32| {
+        let side = (size >> level).max(1) as usize;
+        let color = LEVEL_COLORS[(level as usize).min(LEVEL_COLORS.len() - 1)];
+        color.repeat(side * side)
+    };
+    let levels = size.ilog2() + 1;
+    let base = level_texels(0);
+    let mipmaps: Vec<u8> = (1..levels).flat_map(level_texels).collect();
+    Ok(create_image(size, size, base, &mipmaps, levels, sampler))
+}
+
+/// Создаёт ресурс `Image`: нулевой уровень `base`, остальные уровни
+/// `mipmaps` подряд, всего `levels` уровней.
+fn create_image(
+    width: u32,
+    height: u32,
+    base: Vec<u8>,
+    mipmaps: &[u8],
+    levels: u32,
+    sampler: ImageSamplerDescriptor,
+) -> Image {
     // 3. Текстура: размер, формат и тексели нулевого уровня.
     // Цвета хранятся в пространстве sRGB.
     let size = Extent3d {
@@ -128,13 +173,13 @@ pub fn load_texture(path: &str, sampler: ImageSamplerDescriptor) -> Result<Image
     );
     // Остальные уровни записываются вслед за нулевым.
     if let Some(data) = texture.data.as_mut() {
-        data.extend_from_slice(&mipmaps);
+        data.extend_from_slice(mipmaps);
     }
     texture.texture_descriptor.mip_level_count = levels;
 
     // 4. Параметры выборки: адресация и фильтрация.
     texture.sampler = ImageSampler::Descriptor(sampler);
-    Ok(texture)
+    texture
 }
 
 #[cfg(test)]
@@ -196,6 +241,18 @@ mod tests {
         // 1024² + 512² + … + 1² текселей.
         let texels: usize = (0..11).map(|level| (1024usize >> level).pow(2)).sum();
         assert_eq!(texture.data.unwrap().len(), texels * RGBA);
+    }
+
+    #[test]
+    fn mip_levels_texture_colors_each_level() {
+        let texture = mip_levels_texture(4, default()).unwrap();
+        assert_eq!(texture.texture_descriptor.mip_level_count, 3);
+        let data = texture.data.unwrap();
+        // 4×4 красных, 2×2 оранжевых, 1×1 жёлтый.
+        assert_eq!(data.len(), (16 + 4 + 1) * RGBA);
+        assert_eq!(data[..RGBA], LEVEL_COLORS[0]);
+        assert_eq!(data[16 * RGBA..17 * RGBA], LEVEL_COLORS[1]);
+        assert_eq!(data[20 * RGBA..], LEVEL_COLORS[2]);
     }
 
     fn default() -> ImageSamplerDescriptor {

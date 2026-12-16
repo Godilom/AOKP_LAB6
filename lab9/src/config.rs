@@ -29,6 +29,8 @@ pub const MONSTER_SPEED: f32 = 2.0;
 /// Текстуры основания: песок 1024 × 1024 и цветовой шум 256 × 256.
 pub const GROUND_TEXTURE_FILE: &str = "assets/textures/plane.jpg";
 pub const NOISE_TEXTURE_FILE: &str = "assets/textures/noise.png";
+/// Размер наглядной текстуры «уровни мип-карт» (строится в программе).
+pub const MIP_LEVELS_TEXTURE_SIZE: u32 = 256;
 /// Сколько раз текстура повторяется вдоль каждой стороны основания.
 pub const GROUND_TEXTURE_REPEAT: f32 = 4.0;
 /// Наибольшая степень анизотропной фильтрации.

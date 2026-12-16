@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use crate::config::WINDOW_TITLE;
 use crate::game::CurrentLevel;
-use crate::ground::{Ground, GroundTexture, TextureFilter};
+use crate::ground::{Ground, GroundTexture, TextureFilter, UseMipmaps};
 use crate::schedule::GameSet;
 
 pub struct HudPlugin;
@@ -23,7 +23,7 @@ impl Plugin for HudPlugin {
 fn update_window_title(
     diagnostics: Res<DiagnosticsStore>,
     level: Res<CurrentLevel>,
-    ground: Query<(&GroundTexture, &TextureFilter), With<Ground>>,
+    ground: Query<(&GroundTexture, &TextureFilter, &UseMipmaps), With<Ground>>,
     mut window: Single<&mut Window>,
     mut last_title: Local<String>,
 ) {
@@ -40,7 +40,18 @@ fn update_window_title(
     };
     let ground = ground
         .single()
-        .map(|(texture, filter)| format!(" [T: {}] [1–4: {}]", texture.name(), filter.name()))
+        .map(|(texture, filter, mipmaps)| {
+            let mip = if filter.uses_mipmaps(*mipmaps) {
+                "вкл"
+            } else {
+                "выкл"
+            };
+            format!(
+                " [T: {}] [1–4: {}] [M мип-карты: {mip}]",
+                texture.name(),
+                filter.name()
+            )
+        })
         .unwrap_or_default();
     let title = format!("{WINDOW_TITLE} [{fps} FPS] [{player}]{ground}");
 

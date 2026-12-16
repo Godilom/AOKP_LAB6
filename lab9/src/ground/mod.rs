@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use crate::schedule::GameSet;
 use systems::{apply_ground_texture, read_ground_keys, spawn_ground};
 
-pub use components::{Ground, GroundTexture, TextureFilter};
+pub use components::{Ground, GroundTexture, TextureFilter, UseMipmaps};
 
 pub struct GroundPlugin;
 

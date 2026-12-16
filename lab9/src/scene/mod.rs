@@ -26,7 +26,7 @@ pub use factory::{GameObjectFactory, GameObjectType};
 pub use game_object::{GameObject, Player, StartMove};
 pub use material::PhongMaterial;
 pub use mesh::ObjMesh;
-pub use texture::load_texture;
+pub use texture::{load_texture, mip_levels_texture};
 #[cfg(test)]
 pub use {game_object::BoardLayout as TestLayout, graphic_object::GraphicObject};
 

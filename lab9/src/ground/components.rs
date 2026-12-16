@@ -1,5 +1,5 @@
-//! Компоненты основания: метка, режим фильтрации, выбранная текстура
-//! и ссылки на загруженные текстуры.
+//! Компоненты основания: метка, режим фильтрации, включение мип-карт,
+//! выбранная текстура и ссылки на загруженные текстуры.
 
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSamplerDescriptor};
 use bevy::prelude::*;
@@ -13,9 +13,9 @@ pub struct Ground;
 /// Режим фильтрации текстуры основания; клавиши 1–4.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum TextureFilter {
-    /// Ближайший тексель нулевого уровня.
+    /// Ближайший тексель (одного мип-уровня).
     Point,
-    /// Среднее четырёх соседних текселей нулевого уровня.
+    /// Среднее четырёх соседних текселей (одного мип-уровня).
     Bilinear,
     /// Билинейная выборка из двух мип-уровней и интерполяция между ними.
     Trilinear,
@@ -23,6 +23,15 @@ pub enum TextureFilter {
     #[default]
     Anisotropic,
 }
+
+/// Мип-карты для точечной и билинейной фильтрации; клавиша M.
+///
+/// Выключены — выборка только из нулевого уровня (вдали мерцание).
+/// Включены — из ближайшего мип-уровня: мерцание пропадает, но видны
+/// границы между уровнями. Трилинейная и анизотропная фильтрация
+/// без мип-карт не работают, поэтому для них мип-карты включены всегда.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct UseMipmaps(pub bool);
 
 impl TextureFilter {
     /// Название для заголовка окна.
@@ -35,18 +44,29 @@ impl TextureFilter {
         }
     }
 
+    /// Используются ли мип-карты: у точечной и билинейной — по выбору,
+    /// у трилинейной и анизотропной — всегда.
+    pub fn uses_mipmaps(self, mipmaps: UseMipmaps) -> bool {
+        match self {
+            TextureFilter::Point | TextureFilter::Bilinear => mipmaps.0,
+            TextureFilter::Trilinear | TextureFilter::Anisotropic => true,
+        }
+    }
+
     /// Параметры выборки текстуры для режима фильтрации.
     ///
-    /// Точечная и билинейная фильтрация используют только нулевой
-    /// уровень: наибольший уровень детализации ограничен нулём.
+    /// `mag_filter`/`min_filter` — как смешиваются тексели внутри уровня,
+    /// `mipmap_filter` — как смешиваются соседние мип-уровни: Nearest —
+    /// берётся один ближайший уровень, Linear — два с интерполяцией.
+    /// Без мип-карт наибольший уровень детализации ограничен нулём.
     /// Режим адресации — повторение текстуры по обеим осям.
-    pub fn sampler(self) -> ImageSamplerDescriptor {
+    pub fn sampler(self, mipmaps: UseMipmaps) -> ImageSamplerDescriptor {
         use ImageFilterMode::{Linear, Nearest};
-        let (filter, mipmap_filter, use_mipmaps, anisotropy) = match self {
-            TextureFilter::Point => (Nearest, Nearest, false, 1),
-            TextureFilter::Bilinear => (Linear, Nearest, false, 1),
-            TextureFilter::Trilinear => (Linear, Linear, true, 1),
-            TextureFilter::Anisotropic => (Linear, Linear, true, MAX_ANISOTROPY),
+        let (filter, mipmap_filter, anisotropy) = match self {
+            TextureFilter::Point => (Nearest, Nearest, 1),
+            TextureFilter::Bilinear => (Linear, Nearest, 1),
+            TextureFilter::Trilinear => (Linear, Linear, 1),
+            TextureFilter::Anisotropic => (Linear, Linear, MAX_ANISOTROPY),
         };
         let mut sampler = ImageSamplerDescriptor {
             address_mode_u: ImageAddressMode::Repeat,
@@ -57,7 +77,7 @@ impl TextureFilter {
             anisotropy_clamp: anisotropy,
             ..default()
         };
-        if !use_mipmaps {
+        if !self.uses_mipmaps(mipmaps) {
             sampler.lod_max_clamp = 0.0;
         }
         sampler
@@ -65,17 +85,17 @@ impl TextureFilter {
 }
 
 /// Текстура, наложенная на основание; клавиша T переключает текстуры.
-///
-/// В цветовом шуме каждый тексель имеет случайный цвет и плавных
-/// участков нет, поэтому на нём лучше всего видны отличия режимов
-/// фильтрации.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum GroundTexture {
     /// Песок (1024 × 1024).
     #[default]
     Sand,
-    /// Цветовой шум (256 × 256).
+    /// Цветовой шум (256 × 256): каждый тексель случайного цвета, плавных
+    /// участков нет, поэтому лучше всего видны отличия режимов фильтрации.
     Noise,
+    /// Уровни мип-карт (256 × 256): каждый уровень своего цвета, видно,
+    /// какой уровень видеокарта выбирает на каком расстоянии.
+    MipLevels,
 }
 
 impl GroundTexture {
@@ -83,13 +103,16 @@ impl GroundTexture {
         match self {
             GroundTexture::Sand => "песок",
             GroundTexture::Noise => "шум",
+            GroundTexture::MipLevels => "уровни мип-карт",
         }
     }
 
-    pub fn toggled(self) -> Self {
+    /// Следующая текстура по кругу.
+    pub fn next(self) -> Self {
         match self {
             GroundTexture::Sand => GroundTexture::Noise,
-            GroundTexture::Noise => GroundTexture::Sand,
+            GroundTexture::Noise => GroundTexture::MipLevels,
+            GroundTexture::MipLevels => GroundTexture::Sand,
         }
     }
 }
@@ -100,6 +123,7 @@ impl GroundTexture {
 pub struct GroundTextures {
     pub sand: Option<Handle<Image>>,
     pub noise: Option<Handle<Image>>,
+    pub mip_levels: Option<Handle<Image>>,
 }
 
 impl GroundTextures {
@@ -107,6 +131,7 @@ impl GroundTextures {
         match choice {
             GroundTexture::Sand => self.sand.as_ref(),
             GroundTexture::Noise => self.noise.as_ref(),
+            GroundTexture::MipLevels => self.mip_levels.as_ref(),
         }
     }
 }
@@ -121,20 +146,30 @@ mod tests {
         TextureFilter::Trilinear,
         TextureFilter::Anisotropic,
     ];
+    const OFF: UseMipmaps = UseMipmaps(false);
+    const ON: UseMipmaps = UseMipmaps(true);
 
     #[test]
-    fn only_trilinear_and_anisotropic_use_mipmaps() {
+    fn mipmaps_switch_only_for_point_and_bilinear() {
         for filter in ALL {
-            let uses_mipmaps = filter.sampler().lod_max_clamp > 0.0;
-            assert_eq!(
-                uses_mipmaps,
-                matches!(
-                    filter,
-                    TextureFilter::Trilinear | TextureFilter::Anisotropic
-                ),
-                "{filter:?}"
-            );
+            let off = filter.sampler(OFF).lod_max_clamp > 0.0;
+            let on = filter.sampler(ON).lod_max_clamp > 0.0;
+            assert!(on, "{filter:?}: с мип-картами уровни доступны");
+            let switchable = matches!(filter, TextureFilter::Point | TextureFilter::Bilinear);
+            assert_eq!(off, !switchable, "{filter:?}");
         }
+    }
+
+    #[test]
+    fn bilinear_with_mipmaps_takes_one_level() {
+        // Билинейная с мип-картами: внутри уровня — Linear,
+        // между уровнями — Nearest (один ближайший уровень).
+        let sampler = TextureFilter::Bilinear.sampler(ON);
+        assert_eq!(sampler.min_filter, ImageFilterMode::Linear);
+        assert_eq!(sampler.mipmap_filter, ImageFilterMode::Nearest);
+        // Трилинейная — интерполяция между двумя уровнями.
+        let sampler = TextureFilter::Trilinear.sampler(OFF);
+        assert_eq!(sampler.mipmap_filter, ImageFilterMode::Linear);
     }
 
     #[test]
@@ -142,19 +177,21 @@ mod tests {
         // Видеокарта допускает анизотропию только при линейной фильтрации
         // по всем трём параметрам.
         for filter in ALL {
-            let sampler = filter.sampler();
-            if sampler.anisotropy_clamp > 1 {
-                assert_eq!(sampler.mag_filter, ImageFilterMode::Linear);
-                assert_eq!(sampler.min_filter, ImageFilterMode::Linear);
-                assert_eq!(sampler.mipmap_filter, ImageFilterMode::Linear);
+            for mipmaps in [OFF, ON] {
+                let sampler = filter.sampler(mipmaps);
+                if sampler.anisotropy_clamp > 1 {
+                    assert_eq!(sampler.mag_filter, ImageFilterMode::Linear);
+                    assert_eq!(sampler.min_filter, ImageFilterMode::Linear);
+                    assert_eq!(sampler.mipmap_filter, ImageFilterMode::Linear);
+                }
             }
         }
         assert_eq!(
-            TextureFilter::Anisotropic.sampler().anisotropy_clamp,
+            TextureFilter::Anisotropic.sampler(OFF).anisotropy_clamp,
             MAX_ANISOTROPY
         );
         assert_eq!(
-            TextureFilter::Point.sampler().mag_filter,
+            TextureFilter::Point.sampler(ON).mag_filter,
             ImageFilterMode::Nearest
         );
     }

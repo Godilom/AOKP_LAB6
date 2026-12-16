@@ -4,15 +4,19 @@ use bevy::image::ImageSampler;
 use bevy::math::Affine2;
 use bevy::prelude::*;
 
-use super::components::{Ground, GroundTexture, GroundTextures, TextureFilter};
+use super::components::{Ground, GroundTexture, GroundTextures, TextureFilter, UseMipmaps};
 use crate::config::{
-    GROUND_TEXTURE_FILE, GROUND_TEXTURE_REPEAT, NOISE_TEXTURE_FILE, PLANE_MATERIAL_PATH,
-    PLANE_MESH_PATH,
+    GROUND_TEXTURE_FILE, GROUND_TEXTURE_REPEAT, MIP_LEVELS_TEXTURE_SIZE, NOISE_TEXTURE_FILE,
+    PLANE_MATERIAL_PATH, PLANE_MESH_PATH,
 };
-use crate::scene::{ObjMesh, PhongMaterial, load_texture};
+use crate::scene::{ObjMesh, PhongMaterial, load_texture, mip_levels_texture};
 
-/// Основание изменилось: выбран другой режим фильтрации или текстура.
-type GroundChanged = Or<(Changed<TextureFilter>, Changed<GroundTexture>)>;
+/// Основание изменилось: другой режим фильтрации, мип-карты или текстура.
+type GroundChanged = Or<(
+    Changed<TextureFilter>,
+    Changed<UseMipmaps>,
+    Changed<GroundTexture>,
+)>;
 
 /// Создаёт основание: меш, материал и обе текстуры. Ошибка загрузки
 /// текстуры не завершает программу: основание создаётся без неё.
@@ -29,7 +33,9 @@ pub fn spawn_ground(
         .to_standard_material();
 
     let filter = TextureFilter::default();
-    let mut load = |path| match load_texture(path, filter.sampler()) {
+    let mipmaps = UseMipmaps::default();
+    let sampler = filter.sampler(mipmaps);
+    let mut add = |texture: Result<Image, String>| match texture {
         Ok(texture) => Some(images.add(texture)),
         Err(error) => {
             eprintln!("Основание: {error}");
@@ -37,8 +43,9 @@ pub fn spawn_ground(
         }
     };
     let textures = GroundTextures {
-        sand: load(GROUND_TEXTURE_FILE),
-        noise: load(NOISE_TEXTURE_FILE),
+        sand: add(load_texture(GROUND_TEXTURE_FILE, sampler.clone())),
+        noise: add(load_texture(NOISE_TEXTURE_FILE, sampler.clone())),
+        mip_levels: add(mip_levels_texture(MIP_LEVELS_TEXTURE_SIZE, sampler)),
     };
     let choice = GroundTexture::default();
 
@@ -52,6 +59,7 @@ pub fn spawn_ground(
     commands.spawn((
         Ground,
         filter,
+        mipmaps,
         choice,
         textures,
         Mesh3d(meshes.add(mesh.to_bevy_mesh())),
@@ -60,14 +68,18 @@ pub fn spawn_ground(
     ));
 }
 
-/// Клавиша T переключает текстуру, клавиши 1–4 — режим фильтрации.
+/// Клавиша T переключает текстуру, клавиши 1–4 — режим фильтрации,
+/// M — мип-карты для точечной и билинейной фильтрации.
 pub fn read_ground_keys(
     keyboard: Res<ButtonInput<KeyCode>>,
-    ground: Single<(&mut TextureFilter, &mut GroundTexture), With<Ground>>,
+    ground: Single<(&mut TextureFilter, &mut UseMipmaps, &mut GroundTexture), With<Ground>>,
 ) {
-    let (mut filter, mut choice) = ground.into_inner();
+    let (mut filter, mut mipmaps, mut choice) = ground.into_inner();
     if keyboard.just_pressed(KeyCode::KeyT) {
-        *choice = choice.toggled();
+        *choice = choice.next();
+    }
+    if keyboard.just_pressed(KeyCode::KeyM) {
+        mipmaps.0 = !mipmaps.0;
     }
     let keys = [
         (KeyCode::Digit1, TextureFilter::Point),
@@ -92,6 +104,7 @@ pub fn apply_ground_texture(
     ground: Query<
         (
             &TextureFilter,
+            &UseMipmaps,
             &GroundTexture,
             &GroundTextures,
             &MeshMaterial3d<StandardMaterial>,
@@ -101,13 +114,13 @@ pub fn apply_ground_texture(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    for (filter, choice, textures, material) in &ground {
+    for (filter, mipmaps, choice, textures, material) in &ground {
         let Some(mut material) = materials.get_mut(&material.0) else {
             continue;
         };
         let texture = textures.get(*choice).cloned();
         if let Some(mut image) = texture.as_ref().and_then(|texture| images.get_mut(texture)) {
-            image.sampler = ImageSampler::Descriptor(filter.sampler());
+            image.sampler = ImageSampler::Descriptor(filter.sampler(*mipmaps));
         }
         // Присваивание отмечает материал изменённым.
         material.base_color_texture = texture;
