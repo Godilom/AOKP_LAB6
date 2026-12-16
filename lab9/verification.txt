@@ -1,0 +1,19 @@
+Проверка ЛР №9 — 16.12.2026, rustc 1.100.1, Bevy 0.20.1, Linux (Xvfb, llvmpipe)
+
+cargo fmt --check                                 — без замечаний
+cargo clippy --locked --all-targets -- -D warnings — 0 предупреждений
+cargo test --locked                               — 31 passed; 0 failed
+
+Консоль при запуске:
+  Загружена текстура assets/textures/plane.jpg: 1024×1024, уровней мип-карт: 11
+  Загружена текстура assets/textures/noise.png: 256×256, уровней мип-карт: 9
+  LightObject: 20, HeavyObject: 142, BorderObject: 80, Player: 1, Monster: 3
+  Box.obj загружается один раз
+
+Запуск:
+  Песок повторён 4 × 4, монстры сразу расходятся из углов.
+  T → "Lab09 [.. FPS] [ходов: 0] [T: шум] [1–4: анизотропная]"
+  1–4 → в заголовке точечная / билинейная / трилинейная / анизотропная;
+        вдали 1, 2 — пёстрый шум, 3, 4 — усреднение в серый (screenshots/lab09_filters_far.png),
+        вблизи 1 — квадраты текселей, 2 — плавно (screenshots/lab09_filters_near.png).
+  Гибель игрока, запертый монстр, два монстра в одной клетке — проверены тестами monsters::tests.
