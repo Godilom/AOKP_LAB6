@@ -65,4 +65,4 @@ cargo test --locked
 
 Подробный разбор и вопросы для защиты — [`docs/razbor_lab07.md`](docs/razbor_lab07.md).
 Как работает программа на Bevy, триггеры и обсерверы — [`docs/kak_rabotaet_bevy.md`](docs/kak_rabotaet_bevy.md).
-Схема триггеров и обсерверов — [`docs/triggers_observers.png`](docs/triggers_observers.png) (исходник — `.svg`).
+Схема триггеров и обсерверов — [`docs/triggers_observers.png`](docs/triggers_observers.png).
