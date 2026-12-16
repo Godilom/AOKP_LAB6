@@ -70,6 +70,10 @@ Render     sync_game_objects, apply_light, apply_camera_transform, update_window
 | Как подключается | `add_systems(Update, f)` | `add_observer(f)` или `.observe(f)` у сущности |
 | Первый параметр | любой | `On<Событие>` |
 
+### Схема
+
+![Триггеры и обсерверы](triggers_observers.png)
+
 ### Какие триггеры и обсерверы есть в ЛР7
 
 | Событие | Кто триггерит | Обсервер | Что делает обсервер |
