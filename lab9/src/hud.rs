@@ -41,10 +41,11 @@ fn update_window_title(
     let ground = ground
         .single()
         .map(|(texture, filter, mipmaps)| {
-            let mip = if filter.uses_mipmaps(*mipmaps) {
-                "вкл"
-            } else {
-                "выкл"
+            // Клавиша M действует только на точечную и билинейную фильтрацию.
+            let mip = match (filter, mipmaps.0) {
+                (TextureFilter::Trilinear | TextureFilter::Anisotropic, _) => "всегда",
+                (_, true) => "вкл",
+                (_, false) => "выкл",
             };
             format!(
                 " [T: {}] [1–4: {}] [M мип-карты: {mip}]",
