@@ -1,0 +1,6 @@
+Проверка ЛР №3 (отдельный проект) — 22.12.2026, rustc 1.100.1, Bevy 0.19, Linux (Xvfb, llvmpipe)
+
+cargo fmt --check                                   — без замечаний
+cargo clippy --locked --all-targets -- -D warnings  — 0 предупреждений
+cargo test --locked                                 — 6 passed; 0 failed
+Запуск: четыре объекта созданы, клавиша R включает вращение
