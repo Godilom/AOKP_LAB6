@@ -22,8 +22,7 @@ cargo run --locked
 | `src/lab2/tests.rs`, `src/tests.rs` | Автотесты |
 | `docs/razbor_lab02.md` | Разбор с вопросами для защиты |
 
-Отчёт: [`ОТЧЁТЫ/otchet_lab02.docx`](../ОТЧЁТЫ/otchet_lab02.docx). В нём описан прежний вариант,
-где лабы 1–3 были одной программой с переключением клавишами F1–F3; код самой лабы тот же.
+Отчёт: [`ОТЧЁТЫ/otchet_lab02.docx`](../ОТЧЁТЫ/otchet_lab02.docx).
 
 ![](screenshots/lab02_1_white.png)
 ![](screenshots/lab02_4_yellow.png)
